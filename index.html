@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Auto kļūdu lasītājs</title>
+<style>
+:root{--bg:#fff;--ink:#14171a;--soft:#5b636b;--line:#d9dde1;--field:#f1f3f4;--idle:#2b3238;--bad:#b3202c;--good:#0b6b57;--act:#14171a;--actInk:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111416;--ink:#f0f2f3;--soft:#a5adb4;--line:#30363b;--field:#1c2124;--idle:#2b3238;--act:#f0f2f3;--actInk:#14171a}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+.w{max-width:680px;margin:0 auto;padding:0 18px}
+button{font:inherit;font-weight:600;line-height:1.2;min-height:48px;padding:12px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button:disabled{opacity:.45}button:focus-visible,summary:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+.main{background:var(--act);color:var(--actInk);border-color:var(--act)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.row button{flex:1 1 150px}
+[hidden]{display:none!important}
+.note{background:var(--field);border-radius:10px;padding:14px 16px;margin:16px 0}
+.small{font-size:14px;color:var(--soft)}
+h2{font-size:21px;line-height:1.2;margin:30px 0 8px}
+#hero{background:var(--idle);color:#fff;padding:calc(20px + env(safe-area-inset-top)) 0 26px}
+#hero.bad{background:var(--bad)}#hero.good{background:var(--good)}
+#hero svg{width:112px;display:block;margin:14px 0 12px}
+#hero h1{font-size:34px;line-height:1.08;margin:0 0 8px}#hero p{margin:0;max-width:48ch}
+#conn{font-size:14px;display:flex;justify-content:space-between;gap:12px}
+nav{display:flex;border-bottom:1px solid var(--line);margin-top:8px}
+nav button{flex:1;border:0;border-radius:0;border-bottom:3px solid transparent;padding:12px 4px;font-size:15px;background:none}
+nav button[aria-selected=true]{border-color:var(--ink)}
+.code{border-top:1px solid var(--line);padding:14px 0}.code b{font-size:24px;display:block;line-height:1.2}
+.code p{margin:4px 0}.code a{color:inherit}
+#gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+.g{border-bottom:1px solid var(--line);padding:14px 0}.g strong{font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}
+.g i{display:block;height:6px;background:var(--field);margin-top:8px;border-radius:3px;overflow:hidden}.g i u{display:block;height:100%;background:var(--ink);width:0}
+pre{background:var(--field);padding:12px;border-radius:10px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow-y:auto}
+dialog{border:0;border-radius:14px;padding:22px;max-width:420px;width:calc(100% - 36px);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}
+dialog h2{margin-top:0}
+</style>
+</head>
+<body>
+<header id="hero"><div class="w">
+<div id="conn"><span id="cs">Nav savienots</span><span id="volt"></span></div>
+<svg viewBox="0 0 112 72" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M26 22h16l8-8h28l8 10h8v12h8V26h6v34h-6V50h-8v14H46L34 52h-8zM10 24v28M10 38h16M50 4h24M62 4v10"/></svg>
+<h1 id="ht">Nolasi savas mašīnas kļūdas</h1><p id="hp">Iespraud adapteri, ieslēdz aizdedzi un savienojies.</p>
+</div></header>
+<main class="w">
+<div id="nobt" class="note" hidden><b>Šis pārlūks neatbalsta Bluetooth.</b><br>Uz iPhone atver šo pašu adresi bezmaksas pārlūkā <b>Bluefy</b> (App Store). Demo režīms strādā arī šeit.</div>
+<div id="err" class="note" role="alert" hidden></div>
+<div class="row" id="start"><button class="main" id="bc">Savienot ar adapteri</button><button id="bd">Demo bez mašīnas</button><button id="ba">Rādīt visas Bluetooth ierīces</button></div>
+<div id="diag" hidden><h2>Kas notika</h2><p class="small">Nokopē šo un atsūti Claude.</p><pre id="dl"></pre><button id="dc">Kopēt žurnālu</button></div>
+<div id="app" hidden>
+<nav role="tablist"><button role="tab" data-t="codes" aria-selected="true">Kļūdas</button><button role="tab" data-t="live" aria-selected="false">Dati</button><button role="tab" data-t="more" aria-selected="false">Vairāk</button></nav>
+<section id="codes">
+<div class="row"><button class="main" id="br">Nolasīt kļūdas</button><button id="bx" disabled>Dzēst kļūdas</button></div>
+<div id="list"></div>
+</section>
+<section id="live" hidden><p class="small">Skaties datus tikai stāvot vai lai to dara pasažieris.</p><div id="gauges"></div></section>
+<section id="more" hidden>
+<h2>Mašīna</h2><p id="car">Nav datu.</p>
+<h2>Iepriekšējie nolasījumi</h2><div id="hist"></div>
+<h2>Savienojuma žurnāls</h2><p class="small">Ja kaut kas nestrādā, nokopē žurnālu un atsūti to Claude. Tajā var būt mašīnas VIN numurs.</p>
+<div class="row"><button id="bl">Kopēt žurnālu</button><button id="bq">Atvienot</button></div><pre id="log"></pre>
+</section>
+</div>
+</main>
+<dialog id="dlg"><h2>Dzēst kļūdas?</h2>
+<p>Motoram jābūt <b>izslēgtam</b>, aizdedzei ieslēgtai.</p>
+<p>Tiks dzēsti kļūdu kodi, saglabātie kļūdas brīža dati un izplūdes sistēmas pašpārbaužu rezultāti. To nevar atsaukt. Tieši pirms tehniskās apskates to nedari. Pašpārbaudēm vajag laiku, lai pabeigtos.</p>
+<p>Dzēšana neko nesalabo. Ja cēlonis paliek, kļūda atgriezīsies.</p>
+<div class="row"><button id="dn">Atcelt</button><button id="dy" class="main">Dzēst</button></div></dialog>
+<script>
+{
+const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+/* ---------- Kļūdu kodi ---------- */
+const DTC={
+P0010:'Ieplūdes sadales vārpstas fāžu regulēšanas vārsta ķēde (1. rinda)',P0011:'Ieplūdes sadales vārpstas fāze pārāk agra (1. rinda)',P0012:'Ieplūdes sadales vārpstas fāze pārāk vēla (1. rinda)',P0014:'Izplūdes sadales vārpstas fāze pārāk agra (1. rinda)',P0016:'Kloķvārpstas un sadales vārpstas stāvokļi nesakrīt (1. rinda, A)',P0030:'Lambda zondes sildītāja ķēde (1. rinda, 1. zonde)',P0036:'Lambda zondes sildītāja ķēde (1. rinda, 2. zonde)',P0087:'Degvielas spiediens par zemu',P0088:'Degvielas spiediens par augstu',P0089:'Degvielas spiediena regulatora darbība',
+P0100:'Gaisa masas mērītāja ķēde',P0101:'Gaisa masas mērītāja rādījums ārpus normas',P0102:'Gaisa masas mērītāja signāls par zemu',P0103:'Gaisa masas mērītāja signāls par augstu',P0106:'Ieplūdes kolektora spiediena sensora rādījums ārpus normas',P0107:'Ieplūdes kolektora spiediena sensora signāls par zemu',P0108:'Ieplūdes kolektora spiediena sensora signāls par augstu',P0111:'Ieplūdes gaisa temperatūras sensora rādījums ārpus normas',P0112:'Ieplūdes gaisa temperatūras sensora signāls par zemu',P0113:'Ieplūdes gaisa temperatūras sensora signāls par augstu',P0116:'Dzesēšanas šķidruma temperatūras rādījums ārpus normas',P0117:'Dzesēšanas šķidruma temperatūras sensora signāls par zemu',P0118:'Dzesēšanas šķidruma temperatūras sensora signāls par augstu',P0121:'Droseles stāvokļa sensora A rādījums ārpus normas',P0122:'Droseles stāvokļa sensora A signāls par zemu',P0123:'Droseles stāvokļa sensora A signāls par augstu',P0125:'Dzesēšanas šķidrums nesasniedz vajadzīgo temperatūru degvielas regulēšanai',P0128:'Dzesēšanas šķidrums zem termostata darba temperatūras',
+P0130:'Lambda zondes ķēde (1. rinda, 1. zonde)',P0131:'Lambda zondes spriegums par zemu (1. rinda, 1. zonde)',P0132:'Lambda zondes spriegums par augstu (1. rinda, 1. zonde)',P0133:'Lambda zonde reaģē lēni (1. rinda, 1. zonde)',P0134:'Lambda zonde neaktīva (1. rinda, 1. zonde)',P0135:'Lambda zondes sildītājs (1. rinda, 1. zonde)',P0136:'Lambda zondes ķēde (1. rinda, 2. zonde)',P0137:'Lambda zondes spriegums par zemu (1. rinda, 2. zonde)',P0138:'Lambda zondes spriegums par augstu (1. rinda, 2. zonde)',P0140:'Lambda zonde neaktīva (1. rinda, 2. zonde)',P0141:'Lambda zondes sildītājs (1. rinda, 2. zonde)',
+P0171:'Degvielas maisījums par liesu (1. rinda)',P0172:'Degvielas maisījums par treknu (1. rinda)',P0174:'Degvielas maisījums par liesu (2. rinda)',P0175:'Degvielas maisījums par treknu (2. rinda)',P0191:'Degvielas spiediena sensora rādījums ārpus normas',P0192:'Degvielas spiediena sensora signāls par zemu',P0193:'Degvielas spiediena sensora signāls par augstu',P0201:'1. cilindra sprauslas ķēde',P0202:'2. cilindra sprauslas ķēde',P0203:'3. cilindra sprauslas ķēde',P0204:'4. cilindra sprauslas ķēde',P0234:'Turbo spiediens par augstu',P0299:'Turbo spiediens par zemu',
+P0300:'Aizdedzes izlaidumi vairākos vai nejaušos cilindros',P0325:'Detonācijas sensora ķēde (1. sensors)',P0327:'Detonācijas sensora signāls par zemu (1. sensors)',P0328:'Detonācijas sensora signāls par augstu (1. sensors)',P0335:'Kloķvārpstas stāvokļa sensora ķēde',P0336:'Kloķvārpstas stāvokļa sensora rādījums ārpus normas',P0340:'Sadales vārpstas stāvokļa sensora ķēde',P0341:'Sadales vārpstas stāvokļa sensora rādījums ārpus normas',P0351:'1. cilindra aizdedzes spoles ķēde',P0352:'2. cilindra aizdedzes spoles ķēde',P0353:'3. cilindra aizdedzes spoles ķēde',P0354:'4. cilindra aizdedzes spoles ķēde',P0380:'Kvēlsveču ķēde',
+P0401:'Nepietiekama izplūdes gāzu recirkulācija (EGR)',P0402:'Pārmērīga izplūdes gāzu recirkulācija (EGR)',P0403:'EGR vadības ķēde',P0404:'EGR vadības darbība ārpus normas',P0420:'Katalizatora efektivitāte zem normas (1. rinda)',P0430:'Katalizatora efektivitāte zem normas (2. rinda)',P0440:'Degvielas tvaiku uztveršanas sistēma',P0441:'Degvielas tvaiku sistēmas plūsma nepareiza',P0442:'Neliela noplūde degvielas tvaiku sistēmā',P0443:'Degvielas tvaiku izpūtes vārsta ķēde',P0446:'Degvielas tvaiku sistēmas ventilācijas ķēde',P0455:'Liela noplūde degvielas tvaiku sistēmā (pārbaudi bākas vāciņu)',P0456:'Ļoti maza noplūde degvielas tvaiku sistēmā',P0457:'Noplūde degvielas tvaiku sistēmā (bākas vāciņš vaļīgs)',P0471:'Izplūdes gāzu spiediena sensora rādījums ārpus normas',P0480:'1. dzesēšanas ventilatora vadības ķēde',
+P0500:'Ātruma sensors',P0505:'Brīvgaitas vadība',P0506:'Brīvgaitas apgriezieni zemāki, nekā vajag',P0507:'Brīvgaitas apgriezieni augstāki, nekā vajag',P0522:'Eļļas spiediena sensora signāls par zemu',P0524:'Motoreļļas spiediens par zemu',P0560:'Borta tīkla spriegums',P0562:'Borta tīkla spriegums par zemu',P0563:'Borta tīkla spriegums par augstu',P0571:'Bremžu slēdža ķēde',P0601:'Vadības bloka atmiņas kontrolsummas kļūda',P0606:'Vadības bloka procesora kļūda',P0607:'Vadības bloka darbība',P0700:'Pārnesumkārbas vadības sistēma ziņo par kļūdu',P0705:'Pārnesumu selektora stāvokļa sensors',P0715:'Pārnesumkārbas ieejas apgriezienu sensors',P0720:'Pārnesumkārbas izejas apgriezienu sensors',P0730:'Nepareiza pārnesuma attiecība',P0741:'Hidrotransformatora sajūgs izslīd vai nenobloķējas',
+P2002:'Daļiņu filtra (DPF) efektivitāte zem normas (1. rinda)',P2096:'Maisījums aiz katalizatora par liesu (1. rinda)',P2097:'Maisījums aiz katalizatora par treknu (1. rinda)',P2101:'Droseles motora vadība ārpus normas',P2135:'Droseles stāvokļa sensoru A un B rādījumi nesakrīt',P2138:'Akseleratora pedāļa sensoru D un E rādījumi nesakrīt',P2187:'Maisījums brīvgaitā par liesu (1. rinda)',P2188:'Maisījums brīvgaitā par treknu (1. rinda)',P2195:'Lambda zondes signāls iestrēdzis uz liesu (1. rinda, 1. zonde)',P2196:'Lambda zondes signāls iestrēdzis uz treknu (1. rinda, 1. zonde)',P2263:'Turbo spiediena sistēmas darbība',P242F:'Daļiņu filtrā (DPF) uzkrājies daudz pelnu',P2463:'Daļiņu filtrā (DPF) uzkrājies daudz sodrēju',
+U0073:'CAN datu kopne izslēgta',U0100:'Nav sakaru ar motora vadības bloku',U0101:'Nav sakaru ar pārnesumkārbas vadības bloku',U0121:'Nav sakaru ar ABS bloku',U0140:'Nav sakaru ar virsbūves vadības bloku',U0151:'Nav sakaru ar drošības spilvenu bloku',U0155:'Nav sakaru ar mērinstrumentu paneli'};
+const AREA={0:'degvielas, gaisa vai izplūdes kontrole',1:'degvielas un gaisa mērīšana',2:'degvielas iesmidzināšana',3:'aizdedze vai izlaidumi',4:'izplūdes kontrole',5:'ātrums, brīvgaita vai palīgsistēmas',6:'vadības bloks',7:'pārnesumkārba',8:'pārnesumkārba',9:'pārnesumkārba',A:'hibrīda piedziņa'};
+function describe(c){
+  if(DTC[c])return DTC[c];
+  const m=c.match(/^P03(0[1-9]|1[0-2])$/);if(m)return 'Aizdedzes izlaidumi '+(+m[1])+'. cilindrā';
+  const own=c[1]==='1'||(c[0]==='P'&&c[1]==='3'&&c[2]<'4')||(c[0]!=='P'&&c[1]!=='0');
+  if(own)return 'Ražotāja specifisks kods. Nozīme jāmeklē konkrētajam modelim';
+  if(c[0]==='P')return 'Joma: '+(c[1]==='0'&&AREA[c[2]]||'dzinējs vai pārnesumkārba')+'. Precīza apraksta šajā lietotnē nav';
+  return {C:'Šasija (bremzes, stūre, balstiekārta)',B:'Virsbūve',U:'Sakari starp vadības blokiem'}[c[0]]+'. Precīza apraksta šajā lietotnē nav';
+}
+
+/* ---------- ELM327 atbilžu parsēšana ---------- */
+const hex=s=>(s.match(/../g)||[]).map(x=>parseInt(x,16));
+function parse(raw){
+  const out=[],part={};let broken=false;
+  for(let l of raw.split(/[\r\n]+/)){
+    l=l.replace(/\s/g,'').toUpperCase();
+    if(!/^[0-9A-F]{6,}$/.test(l))continue;
+    let ecu,d,can=true;
+    if(l.length%2){ecu=l.slice(0,3);d=hex(l.slice(3))}
+    else if(/^18DA/.test(l)){ecu=l.slice(0,8);d=hex(l.slice(8))}
+    else{const b=hex(l);ecu=l.slice(4,6);d=b.slice(3,-1);can=false}
+    if(!can){if(d.length)out.push({ecu,d,can});continue}
+    const t=d[0]>>4;
+    if(t===0){const n=d[0]&15;if(d.length<n+1)broken=true;else out.push({ecu,d:d.slice(1,n+1),can})}
+    else if(t===1){if(part[ecu])broken=true;part[ecu]={n:(d[0]&15)<<8|d[1],d:d.slice(2),s:1}}
+    else if(t===2){const p=part[ecu];
+      if(!p||(d[0]&15)!==p.s){broken=true;continue}
+      p.d.push(...d.slice(1));p.s=(p.s+1)&15;
+      if(p.d.length>=p.n){out.push({ecu,d:p.d.slice(0,p.n),can});delete part[ecu]}}
+  }
+  if(Object.keys(part).length)broken=true;
+  return {msgs:out,broken};
+}
+function dtcs(msgs,sid){
+  const r=[];
+  for(const m of msgs){if(m.d[0]!==sid)continue;
+    const b=m.d.slice(m.can?2:1);
+    for(let i=0;i+1<b.length;i+=2){const a=b[i],c=b[i+1];if(!a&&!c)continue;
+      const s='PCBU'[a>>6]+(a>>4&3)+(a&15).toString(16).toUpperCase()+c.toString(16).toUpperCase().padStart(2,'0');
+      if(!r.includes(s))r.push(s)}}
+  return r;
+}
+
+/* ---------- Savienojums ---------- */
+let logs=[];
+const log=s=>{logs.push(new Date().toLocaleTimeString('lv')+' '+s);if(logs.length>400)logs.shift();if(!$('more').hidden)$('log').textContent=logs.join('\n')};
+const U=x=>'0000'+x+'-0000-1000-8000-00805f9b34fb';
+const SV=[[U('fff0'),U('fff1'),U('fff2')],[U('ffe0'),U('ffe1'),U('ffe1')],[U('18f0'),U('2af0'),U('2af1')],['e7810a71-73ae-499d-8c15-faa9aef0c3f2','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f']];
+const limit=(p,ms,t)=>{let k;return Promise.race([p,new Promise((_,no)=>k=setTimeout(()=>no(Error(t)),ms))]).finally(()=>clearTimeout(k))};
+async function openBle(onData,onGone,any){
+  log('Atveru ierīču izvēli'+(any?' (visas)':''));
+  const dev=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:SV.map(s=>s[0])}:{filters:[{services:[SV[0][0]]},{namePrefix:'OBD'},{namePrefix:'V-LINK'},{namePrefix:'IOS-V'}],optionalServices:SV.map(s=>s[0])});
+  log('Ierīce: '+dev.name);
+  dev.addEventListener('gattserverdisconnected',onGone);
+  const close=()=>{dev.removeEventListener('gattserverdisconnected',onGone);try{dev.gatt.disconnect()}catch(e){}};
+  try{
+    let srv,nt,wr;
+    for(let i=1;;i++){try{log('Savienojos, mēģinājums '+i);srv=await limit(dev.gatt.connect(),12000,'Adapteris 12 sekundēs neatbildēja uz savienojumu.');break}catch(e){log('✗ '+(e.message||e));if(i>2)throw e;await wait(800)}}
+    log('Bluetooth savienots');
+    for(const [s,n,w] of SV){
+      let sv;try{sv=await limit(srv.getPrimaryService(s),8000,'noildze')}catch(e){log('Nav servisa '+s.slice(0,8)+': '+(e.message||e));continue}
+      log('Serviss '+s.slice(0,8));
+      try{nt=await sv.getCharacteristic(n);wr=n===w?nt:await sv.getCharacteristic(w)}catch(e){nt=wr=null}
+      const okN=c=>c&&c.properties&&(c.properties.notify||c.properties.indicate),okW=c=>c&&c.properties&&(c.properties.write||c.properties.writeWithoutResponse);
+      if(!okN(nt)||!okW(wr)){try{const cs=await sv.getCharacteristics();nt=cs.find(okN)||nt;wr=cs.find(okW)||wr}catch(e){}}
+      if(nt&&wr)break;
+    }
+    if(!nt||!wr)throw Error('Adapterī neatradu vajadzīgos Bluetooth kanālus.');
+    log('Klausos '+nt.uuid.slice(0,8)+', rakstu '+wr.uuid.slice(0,8));
+    const td=new TextDecoder();
+    nt.addEventListener('characteristicvaluechanged',e=>onData(td.decode(e.target.value)));
+    await limit(nt.startNotifications(),8000,'Neizdevās ieslēgt adaptera atbilžu saņemšanu.');log('Atbilžu saņemšana ieslēgta');
+    const p=wr.properties||{},ways=['writeValueWithResponse','writeValueWithoutResponse','writeValue'].filter(k=>wr[k]);
+    if(!p.write&&p.writeWithoutResponse)ways.sort((a,b)=>(b==='writeValueWithoutResponse')-(a==='writeValueWithoutResponse'));
+    let way=0;
+    return {close,next(){if(way+1>=ways.length)return false;way++;log('Mēģinu citu rakstīšanas veidu: '+ways[way]);return true},
+      async write(s){const b=new TextEncoder().encode(s);
+        for(let i=0;i<b.length;i+=20)await limit(wr[ways[way]](b.slice(i,i+20)),4000,'Rakstīšana adapterī neizdevās (noildze).')}};
+  }catch(e){close();throw e}
+}
+function openDemo(onData){
+  let clr=false,t=0;
+  const ans=c=>{t++;const h=(n,l=2)=>Math.max(0,Math.round(n)).toString(16).toUpperCase().padStart(l,'0');
+    const one=s=>'7E8'+h(s.length/2)+s.padEnd(14,'0');
+    const r=850+60*Math.sin(t/7);
+    const M={ATZ:'ELM327 v1.5',ATRV:'14.1V',ATDPN:'A6','0100':one('4100FFFFFFFF'),'0120':one('4120FFFFFFFF'),'0140':one('4140FFFFFFFF'),'0101':one(clr?'410100076500':'410182076500'),'03':clr?one('4300'):one('430203010420'),'07':clr?one('4700'):one('47010171'),'0A':one('4A00'),'04':'','0902':'7E810144902014A4D5A\r7E82130303030303030\r7E82230303030303030','010C':one('410C'+h(r*4,4)),'010D':one('410D00'),'0105':one('4105'+h(40+Math.min(90,60+t/8))),'0104':one('4104'+h(60+8*Math.sin(t/5))),'010F':one('410F'+h(48)),'0111':one('4111'+h(38)),'012F':one('412F'+h(150)),'0142':one('4142'+h(14100,4))};
+    if(c==='04'){clr=true;return one('44')}
+    return M[c]??'OK'};
+  return {close(){},async write(s){const c=s.trim();if(!c)return;setTimeout(()=>onData(ans(c)+'\r\r>'),40)}};
+}
+let link=null,buf='',pend=null,chain=Promise.resolve(),demo=false,busy=false,read=null,vin='',sup=new Set(),liveOn=0;
+const onData=s=>{buf+=s.replace(/\0/g,'');if(pend&&buf.includes('>')){const r=buf.slice(0,buf.indexOf('>'));buf='';const p=pend;pend=null;p.ok(r)}};
+function send(cmd,ms=5000){
+  const job=chain.then(async()=>{
+    if(!link)throw Error('Savienojums ir pārtrūcis.');
+    const l=link;buf='';let tm;
+    const got=new Promise((ok,no)=>{pend={ok,no};tm=setTimeout(()=>{pend=null;no(Error('Adapteris neatbildēja uz komandu '+cmd+'.'))},ms)});
+    got.catch(()=>{});
+    try{await l.write(cmd+'\r');const r=(await got).trim();log(cmd+' → '+r.replace(/[\r\n]+/g,' | '));return r}
+    catch(e){pend=null;log(cmd+' ✗ '+e.message);if(link===l){try{await l.write(' ')}catch(x){}await wait(400);buf=''}throw e}
+    finally{clearTimeout(tm)}
+  });
+  chain=job.catch(()=>{});return job;
+}
+const FAIL=/UNABLE TO CONNECT|BUS BUSY|ERROR|STOPPED|BUFFER FULL|FB |LV RESET|\?/i;
+async function query(cmd,ms){
+  const raw=await send(cmd,ms),p=parse(raw),sid=parseInt(cmd.slice(0,2),16)+64;
+  const good=p.msgs.filter(m=>m.d[0]===sid);
+  const neg=p.msgs.some(m=>m.d[0]===0x7F&&m.d[2]!==0x78);
+  return {raw,good,neg,noData:/NO DATA/i.test(raw),bad:p.broken||FAIL.test(raw)};
+}
+
+/* ---------- Skats ---------- */
+function hero(k,t,p){$('hero').className=k;$('ht').textContent=t;$('hp').textContent=p}
+function fail(e){const m=e&&e.message||String(e);$('err').textContent=m;$('err').hidden=false}
+const clean=()=>{$('err').hidden=true};
+function setBusy(b,t){busy=b;for(const i of['bc','bd','ba','br'])$(i).disabled=b;$('bx').disabled=b||!read||!read.all.length;if(t)$('cs').textContent=t;else if(link)$('cs').textContent=demo?'DEMO – izdomāti dati':'Savienots ar adapteri'}
+function gone(msg){
+  liveOn++;const l=link;link=null;if(l)l.close();if(pend){const p=pend;pend=null;p.no(Error('Savienojums ir pārtrūcis.'))}
+  read=null;$('list').innerHTML='';$('app').hidden=true;$('start').hidden=false;$('nobt').hidden=!!navigator.bluetooth;setBusy(false,'Nav savienots');$('volt').textContent='';
+  hero('','Nav savienots','Iespraud adapteri, ieslēdz aizdedzi un savienojies.');if(msg)fail(msg);
+}
+async function connect(isDemo,any){
+  if(busy)return;clean();$('diag').hidden=true;demo=isDemo;logs=[];log('Bluetooth: '+(navigator.bluetooth?'ir':'nav')+', '+location.protocol+', rāmī: '+(self!==top)+', '+navigator.userAgent);vin='';sup=new Set();read=null;setBusy(true,'Savienojos…');
+  try{
+    buf='';link=isDemo?openDemo(onData):await openBle(onData,()=>{log('Atvienojās');gone('Adapteris atvienojās. Savienojies vēlreiz.');diag()},any);
+    for(;;){let a='';try{a=await send('ATZ',5000)}catch(e){if(!link)throw e;try{a=await send('ATI',3000)}catch(x){if(!link)throw x}}if(a)break;if(!link.next)break;if(!link.next())throw Error('Bluetooth savienojums ir, bet adapteris uz komandām neatbild. Izrauj to uz 10 sekundēm, iespraud atpakaļ un mēģini vēlreiz.')}
+    if(!isDemo)await wait(500);
+    for(const c of['ATE0','ATL0','ATS0','ATH1','ATSP0'])await send(c);
+    $('cs').textContent='Meklēju mašīnas protokolu…';
+    const q=await query('0100',20000);
+    if(!q.good.length)throw Error('Adapteris strādā, bet mašīna neatbild. Pārbaudi, vai aizdedze ir ieslēgta un adapteris iesprausts līdz galam. ('+(q.raw.replace(/[\r\n]+/g,' ')||'tukša atbilde')+')');
+    mask(q,0);
+    if(sup.has(0x20)){mask(await query('0120'),0x20);if(sup.has(0x40))mask(await query('0140'),0x40)}
+    let dp='';try{dp=await send('ATDPN')}catch(e){}
+    try{$('volt').textContent=(await send('ATRV')).match(/[\d.]+V/i)?.[0]||''}catch(e){}
+    try{const v=(await query('0902',8000)).good;vin=v.flatMap(m=>m.d.slice(3)).filter(x=>x>32&&x<127).map(x=>String.fromCharCode(x)).join('').slice(-17)}catch(e){if(!link)throw e}
+    $('car').textContent='VIN: '+(vin||'mašīna to nenorādīja')+'. Protokols: '+(dp||'nav zināms')+'.';
+    $('start').hidden=$('nobt').hidden=true;$('app').hidden=false;tab('codes');setBusy(false);
+    hero('','Savienots','Tagad vari nolasīt kļūdas.');
+    await readCodes();
+  }catch(e){
+    log('✗ '+(e.name||'')+' '+(e.message||e));
+    if(e.name==='NotFoundError'||/cancel/i.test(e.message||''))gone('Ierīce netika izvēlēta. Ja OBDII sarakstā nebija, aizver LightBlue un spied "Rādīt visas Bluetooth ierīces".');else gone(e.message||String(e));
+    diag();
+  }
+}
+function mask(q,base){for(const m of q.good){for(let i=0;i<32;i++)if(m.d[2+(i>>3)]>>(7-i%8)&1)sup.add(base+i+1)}}
+const diag=()=>{$('dl').textContent=logs.join('\n');$('diag').hidden=false};
+async function readCodes(){
+  if(busy||!link)return;clean();read=null;setBusy(true,'Lasu kļūdas…');
+  try{
+    const res={};
+    for(const [k,c,sid] of [['st','03',0x43],['pe','07',0x47],['pm','0A',0x4A]]){
+      try{const q=await query(c,10000);res[k]=q.good.length&&!q.bad?{ok:true,c:dtcs(q.good,sid)}:{ok:false,c:dtcs(q.good,sid),why:q.neg||q.noData?'Mašīna uz šo pieprasījumu nesniedz datus.':'Nolasīšana neizdevās.'}}
+      catch(e){if(!link)throw e;res[k]={ok:false,c:[],why:e.message}}
+    }
+    let mil=null,cnt=0;
+    try{const q=await query('0101');if(q.good.length&&!q.bad){mil=q.good.some(m=>m.d[2]&128);cnt=q.good.reduce((a,m)=>a+(m.d[2]&127),0)}}catch(e){if(!link)throw e}
+    const all=[...new Set([...res.st.c,...res.pe.c,...res.pm.c])];
+    read={...res,mil,cnt,all,at:new Date()};
+    show();save();
+  }catch(e){if(link)fail(e)}
+  finally{if(link)setBusy(false)}
+}
+function show(){
+  const r=read,n=r.all.length,lamp=r.mil===null?'':r.mil?' Motora lampiņa ir ieslēgta.':' Motora lampiņa ir izslēgta.';
+  if(n)hero('bad',n===1?'Atrasts 1 kods':'Atrasti kodi: '+n,'Kods norāda, kur meklēt, nevis kuru detaļu mainīt.'+lamp);
+  else if(!r.st.ok)hero('','Nevarēju nolasīt kļūdas',r.st.why+' Tas nenozīmē, ka kļūdu nav.'+lamp);
+  else if(r.mil||r.cnt)hero('bad','Mašīna ziņo par kļūdu',"Bet kodu nolasīt neizdevās. Mēģini vēlreiz."+lamp);
+  else hero('good','Saglabātu kļūdu nav','Pārbaudīta motora un izplūdes sistēma, nevis ABS vai drošības spilveni.'+lamp);
+  const sec=(t,s,x)=>`<h2>${t}</h2><p class="small">${s}</p>`+(x.c.map(c=>`<div class="code"><b>${c}</b><p>${esc(describe(c))}</p><a class="small" target="_blank" rel="noopener" href="https://www.google.com/search?q=${c}+OBD2">Meklēt vairāk par ${c}</a></div>`).join(''))+(x.ok?(x.c.length?'':'<p>Nav kodu.</p>'):`<p>${esc(x.why)}${x.c.length?' Saraksts var būt nepilnīgs.':''}</p>`);
+  const mis=r.all.some(c=>/^P03(0\d|1[0-2])$/.test(c))?'<div class="note"><b>Aizdedzes izlaidumi.</b> Ja motora lampiņa mirgo, nebrauc tālāk: var sabojāt katalizatoru.</div>':'';
+  const oil=r.all.includes('P0524')?'<div class="note"><b>Zems eļļas spiediens.</b> Izslēdz motoru un pārbaudi eļļas līmeni, pirms brauc.</div>':'';
+  $('list').innerHTML=(demo?'<div class="note"><b>Demo.</b> Šie kodi ir izdomāti.</div>':'')+oil+mis+sec('Apstiprinātās','Kļūdas, ko mašīna ir apstiprinājusi.',r.st)+sec('Gaidošās','Pamanītas, bet vēl nav apstiprinātas.',r.pe)+sec('Pastāvīgās','Pazūd tikai tad, kad mašīna pati pārliecinās, ka problēmas nav. Daudzas mašīnas šo sarakstu neatbalsta.',r.pm)+'<div class="row"><button id="bp">Kopēt atskaiti</button></div>';
+  $('bp').onclick=()=>copy($('bp'),report());
+}
+const report=()=>[(demo?'DEMO ':'')+'OBD2 atskaite '+read.at.toLocaleString('lv'),vin&&'VIN: '+vin,read.mil===null?'':'Motora lampiņa: '+(read.mil?'ieslēgta':'izslēgta'),...[['Apstiprinātās',read.st],['Gaidošās',read.pe],['Pastāvīgās',read.pm]].map(([t,x])=>t+': '+(x.c.map(c=>'\n  '+c+' '+describe(c)).join('')||(x.ok?'nav':'netika nolasītas')))].filter(Boolean).join('\n');
+async function copy(b,s){const t=b.textContent;try{await navigator.clipboard.writeText(s);b.textContent='Nokopēts'}catch(e){const a=document.createElement('textarea');a.value=s;document.body.append(a);a.select();b.textContent=document.execCommand('copy')?'Nokopēts':'Neizdevās nokopēt';a.remove()}setTimeout(()=>b.textContent=t,1800)}
+const hist=()=>{try{const h=JSON.parse(localStorage.getItem('obd-h'));return Array.isArray(h)?h:[]}catch(e){return[]}};
+function save(){if(demo||!read.st.ok)return;try{localStorage.setItem('obd-h',JSON.stringify([{t:+read.at,c:read.all},...hist()].slice(0,30)))}catch(e){}}
+async function clearCodes(){
+  $('dlg').close();if(busy||!link)return;clean();setBusy(true,'Pārbaudu motoru…');let ok=false;
+  try{
+    if(!demo){const q=await query('010C');const m=q.good[0];if(!m||q.bad)throw Error('Nevarēju pārliecināties, ka motors ir izslēgts. Kļūdas netika dzēstas.');if((m.d[2]*256+m.d[3])/4>0)throw Error('Motors darbojas. Izslēdz to, atstāj ieslēgtu aizdedzi un mēģini vēlreiz.')}
+    $('cs').textContent='Dzēšu kļūdas…';
+    const q=await query('04',10000);ok=q.good.length>0;
+    if(!ok)throw Error('Mašīna dzēšanu neapstiprināja. Nolasi kļūdas vēlreiz, lai redzētu, kas palicis.');
+    await wait(demo?100:1500);
+  }catch(e){if(link)fail(e)}
+  finally{if(link)setBusy(false)}
+  if(ok&&link)await readCodes();
+}
+const G=[[0x0C,'Apgriezieni','apgr./min',d=>(d[0]*256+d[1])/4,7000],[0x0D,'Ātrums','km/h',d=>d[0],200],[0x05,'Dzesēšanas šķidrums','°C',d=>d[0]-40,130],[0x04,'Motora slodze','%',d=>d[0]/2.55,100],[0x0F,'Ieplūdes gaiss','°C',d=>d[0]-40,80],[0x11,'Drosele','%',d=>d[0]/2.55,100],[0x2F,'Degvielas līmenis','%',d=>d[0]/2.55,100],[0x42,'Spriegums','V',d=>(d[0]*256+d[1])/1000,16]];
+async function live(){
+  const me=++liveOn,gs=G.filter(g=>sup.has(g[0]));
+  $('gauges').innerHTML=gs.map(g=>`<div class="g"><div class="small">${g[1]}</div><strong id="g${g[0]}">–</strong> <span class="small">${g[2]}</span><i><u id="b${g[0]}"></u></i></div>`).join('')||'<p>Mašīna šos datus nesniedz.</p>';
+  let miss=0;
+  while(gs.length&&me===liveOn&&link){
+    for(const g of gs){
+      if(me!==liveOn||!link)return;
+      if(busy){await wait(200);continue}
+      try{const q=await query('01'+g[0].toString(16).toUpperCase().padStart(2,'0'));const m=q.good.find(m=>m.d[1]===g[0]);
+        if(me!==liveOn)return;
+        if(m&&!q.bad){miss=0;const v=g[3](m.d.slice(2));$('g'+g[0]).textContent=v.toFixed(g[0]===0x42?1:0).replace('.',',');$('b'+g[0]).style.width=Math.max(0,Math.min(100,v/g[4]*100))+'%'}
+        else $('g'+g[0]).textContent='–'}
+      catch(e){if(me!==liveOn||!link)return;$('g'+g[0]).textContent='–';if(++miss>4){fail('Mašīna vairs neatbild. Pārbaudi aizdedzi un atver sadaļu Dati vēlreiz.');return}}
+    }
+    await wait(60);
+  }
+}
+function tab(t){
+  liveOn++;for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.t===t);
+  for(const s of['codes','live','more'])$(s).hidden=s!==t;
+  if(t==='live')live();
+  if(t==='more'){$('log').textContent=logs.join('\n');$('hist').innerHTML=hist().map(h=>`<p>${esc(new Date(h.t).toLocaleString('lv'))}: <b>${esc((h.c||[]).join(', ')||'nav kodu')}</b></p>`).join('')||'<p>Vēl nav nolasījumu.</p>'}
+}
+if(!navigator.bluetooth){$('nobt').hidden=false;$('ba').hidden=true}
+$('ba').onclick=()=>connect(false,true);$('dc').onclick=()=>copy($('dc'),logs.join('\n'));
+$('bc').onclick=()=>navigator.bluetooth?connect(false):fail('Šeit Bluetooth nav pieejams. Atver šo adresi pārlūkā Bluefy.');
+$('bd').onclick=()=>connect(true);$('br').onclick=readCodes;$('bx').onclick=()=>$('dlg').showModal();
+$('dn').onclick=()=>$('dlg').close();$('dy').onclick=clearCodes;$('bq').onclick=()=>gone();
+$('bl').onclick=()=>copy($('bl'),logs.join('\n'));
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>tab(b.dataset.t);
+}
+</script>
+</body>
+</html>
