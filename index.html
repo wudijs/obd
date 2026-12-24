@@ -53,7 +53,7 @@ dialog h2{margin-top:0}
 <div class="row"><button class="main" id="br">Nolasīt kļūdas</button><button id="bx" disabled>Dzēst kļūdas</button></div>
 <div id="list"></div>
 </section>
-<section id="live" hidden><div class="row"><button class="main" id="rb">Sākt brauciena ierakstu</button></div>
+<section id="live" hidden><div class="row"><button class="main" id="rt">Ierakstīt 10 minūtes</button><button id="rb">Ierakstīt bez limita</button></div>
 <p class="small" id="rs" role="status">Sāc ierakstu pirms brauciena un beidz pēc apstāšanās. Braucot telefonu neaiztiec. Ekrānam jāpaliek ieslēgtam un šai lapai atvērtai.</p>
 <div id="gauges"></div><div id="trip"></div></section>
 <section id="more" hidden>
@@ -290,13 +290,13 @@ async function awake(on){
   try{const l=await navigator.wakeLock.request('screen');if(rec)lock=l;else l.release()}catch(e){log('Ekrāna noturēšana nav pieejama')}
 }
 document.addEventListener('visibilitychange',()=>{if(rec&&!document.hidden)awake(true)});
-function startRec(){
+function startRec(max){
   if(!link||rec)return;clean();
-  rec={t0:Date.now(),demo,ids:G.filter(g=>sup.has(g[0])).map(g=>g[0]),rows:[]};rec.saved=Date.now();
+  rec={t0:Date.now(),demo,ids:G.filter(g=>sup.has(g[0])).map(g=>g[0]),rows:[]};rec.saved=Date.now();rec.max=max||0;$('rt').hidden=true;
   $('rb').textContent='Beigt ierakstu';$('rs').textContent='Ieraksts sākts…';$('trip').innerHTML='';awake(true);
 }
 function stopRec(why){
-  if(!rec)return;const t=rec;rec=null;awake(false);$('rb').textContent='Sākt brauciena ierakstu';
+  if(!rec)return;const t=rec;rec=null;awake(false);$('rt').hidden=false;$('rb').textContent='Ierakstīt bez limita';
   if(t.rows.length){trip=t;const ok=keep(t);$('rs').textContent=(why?why+' ':'')+(ok?'Ieraksts saglabāts.':'Ierakstu nevarēja saglabāt telefonā. Nokopē to, pirms aizver lapu.')}
   else $('rs').textContent=(why?why+' ':'')+'Ierakstā nav datu.';
   showTrip();
@@ -314,8 +314,9 @@ function tripText(t){
 }
 function addRow(vals){
   rec.rows.push([Math.round((Date.now()-rec.t0)/100)/10,...rec.ids.map(i=>vals[i]===undefined?null:Math.round(vals[i]*10)/10)]);
-  const l=rec.rows[rec.rows.length-1][0];$('rs').textContent='Ieraksta: '+mmss(l)+', mērījumi: '+rec.rows.length+(lock?'':'. Uzmanību: ekrāns var izslēgties pats');
+  const l=rec.rows[rec.rows.length-1][0];$('rs').textContent='Ieraksta: '+mmss(l)+(rec.max?' no '+mmss(rec.max):'')+', mērījumi: '+rec.rows.length+(lock?'':'. Uzmanību: ekrāns var izslēgties pats');
   if(Date.now()-rec.saved>10000){rec.saved=Date.now();keep(rec)}
+  if(rec.max&&l>=rec.max)return stopRec(mmss(rec.max)+' minūtes pagājušas.');
   if(rec.rows.length>=12000)stopRec('Sasniegts ieraksta garuma limits.');
 }
 async function live(){
@@ -347,7 +348,7 @@ if(!navigator.bluetooth){$('nobt').hidden=false;$('ba').hidden=true}
 $('ba').onclick=()=>connect(false,true);$('dc').onclick=()=>copy($('dc'),logs.join('\n'));
 $('bc').onclick=()=>navigator.bluetooth?connect(false):fail('Šeit Bluetooth nav pieejams. Atver šo adresi pārlūkā Bluefy.');
 $('bd').onclick=()=>connect(true);$('br').onclick=readCodes;$('bx').onclick=()=>$('dlg').showModal();
-$('rb').onclick=()=>rec?stopRec():startRec();
+$('rb').onclick=()=>rec?stopRec():startRec();$('rt').onclick=()=>startRec(600);
 $('dn').onclick=()=>$('dlg').close();$('dy').onclick=clearCodes;$('bq').onclick=()=>gone();
 $('bl').onclick=()=>copy($('bl'),logs.join('\n'));
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>tab(b.dataset.t);
