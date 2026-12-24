@@ -219,7 +219,10 @@ async function connect(isDemo,any){
     const q=await query('0100',20000);
     if(!q.good.length)throw Error('Adapteris strādā, bet mašīna neatbild. Pārbaudi, vai aizdedze ir ieslēgta un adapteris iesprausts līdz galam. ('+(q.raw.replace(/[\r\n]+/g,' ')||'tukša atbilde')+')');
     mask(q,0);
-    if(sup.has(0x20)){mask(await query('0120'),0x20);if(sup.has(0x40))mask(await query('0140'),0x40)}
+    if(sup.has(0x20)){mask(await query('0120'),0x20);if(sup.has(0x40)){mask(await query('0140'),0x40);if(sup.has(0x60))mask(await query('0160'),0x60)}}
+    scale={};
+    for(const [p,k,f] of [[0x4F,'map',d=>d[3]*10/255],[0x50,'maf',d=>d[0]*10/65535]])if(sup.has(p)){try{const q=await query('01'+p.toString(16).toUpperCase());if(q.good[0]&&!q.bad)scale[k]=f(q.good[0].d.slice(2))||0}catch(e){if(!link)throw e}}
+    log('Mērogi: '+JSON.stringify(scale));
     let dp='';try{dp=await send('ATDPN')}catch(e){}
     try{$('volt').textContent=(await send('ATRV')).match(/[\d.]+V/i)?.[0]||''}catch(e){}
     try{const v=(await query('0902',8000)).good;vin=v.flatMap(m=>m.d.slice(3)).filter(x=>x>32&&x<127).map(x=>String.fromCharCode(x)).join('').slice(-17)}catch(e){if(!link)throw e}
@@ -279,7 +282,8 @@ async function clearCodes(){
   finally{if(link)setBusy(false)}
   if(ok&&link)await readCodes();
 }
-const G=[[0x0C,'Apgriezieni','apgr./min',d=>(d[0]*256+d[1])/4,7000],[0x0D,'Ātrums','km/h',d=>d[0],200],[0x05,'Dzesēšanas šķidrums','°C',d=>d[0]-40,130],[0x04,'Motora slodze','%',d=>d[0]/2.55,100],[0x0F,'Ieplūdes gaiss','°C',d=>d[0]-40,80],[0x11,'Drosele','%',d=>d[0]/2.55,100],[0x2F,'Degvielas līmenis','%',d=>d[0]/2.55,100],[0x0B,'Spiediens ieplūdē','kPa',d=>d[0],255],[0x10,'Gaisa plūsma','g/s',d=>(d[0]*256+d[1])/100,200],[0x2C,'EGR pieprasītais','%',d=>d[0]/2.55,100],[0x2D,'EGR novirze','%',d=>(d[0]-128)/1.28,100],[0x42,'Spriegums','V',d=>(d[0]*256+d[1])/1000,16]];
+let scale={};
+const G=[[0x0C,'Apgriezieni','apgr./min',d=>(d[0]*256+d[1])/4,7000],[0x0D,'Ātrums','km/h',d=>d[0],200],[0x05,'Dzesēšanas šķidrums','°C',d=>d[0]-40,130],[0x04,'Motora slodze','%',d=>d[0]/2.55,100],[0x0F,'Ieplūdes gaiss','°C',d=>d[0]-40,80],[0x11,'Drosele','%',d=>d[0]/2.55,100],[0x2F,'Degvielas līmenis','%',d=>d[0]/2.55,100],[0x0B,'Spiediens ieplūdē','kPa',d=>d[0]*(scale.map||1),255],[0x10,'Gaisa plūsma','g/s',d=>(d[0]*256+d[1])*(scale.maf||.01),200],[0x2C,'EGR pieprasītais','%',d=>d[0]/2.55,100],[0x2D,'EGR novirze','%',d=>(d[0]-128)/1.28,100],[0x169,'EGR A pieprasītais','%',d=>d[0]&1?d[1]/2.55:null,100],[0x269,'EGR A faktiskais','%',d=>d[0]&2?d[2]/2.55:null,100],[0x369,'EGR A novirze','%',d=>d[0]&4?(d[3]-128)/1.28:null,100],[0x42,'Spriegums','V',d=>(d[0]*256+d[1])/1000,16]];
 let rec=null,lock=null;
 const loadTrip=()=>{try{const t=JSON.parse(localStorage.getItem('obd-r'));return t&&Array.isArray(t.rows)&&t.rows.length?t:null}catch(e){return null}};
 let trip=loadTrip();
@@ -292,7 +296,7 @@ async function awake(on){
 document.addEventListener('visibilitychange',()=>{if(rec&&!document.hidden)awake(true)});
 function startRec(max){
   if(!link||rec)return;clean();
-  rec={t0:Date.now(),demo,ids:G.filter(g=>sup.has(g[0])).map(g=>g[0]),rows:[]};rec.saved=Date.now();rec.max=max||0;$('rt').hidden=true;
+  rec={t0:Date.now(),demo,ids:G.filter(g=>sup.has(g[0]&255)).map(g=>g[0]),rows:[]};rec.saved=Date.now();rec.max=max||0;$('rt').hidden=true;
   $('rb').textContent='Beigt ierakstu';$('rs').textContent='Ieraksts sākts…';$('trip').innerHTML='';awake(true);
 }
 function stopRec(why){
@@ -320,17 +324,19 @@ function addRow(vals){
   if(rec.rows.length>=12000)stopRec('Sasniegts ieraksta garuma limits.');
 }
 async function live(){
-  const me=++liveOn,gs=G.filter(g=>sup.has(g[0]));
+  const me=++liveOn,gs=G.filter(g=>sup.has(g[0]&255));
   $('gauges').innerHTML=gs.map(g=>`<div class="g"><div class="small">${g[1]}</div><strong id="g${g[0]}">–</strong> <span class="small">${g[2]}</span><i><u id="b${g[0]}"></u></i></div>`).join('')||'<p>Mašīna šos datus nesniedz.</p>';
   let miss=0;
   while(gs.length&&me===liveOn&&link){
-    const vals={};
+    const vals={},seen={};
     for(const g of gs){
       if(me!==liveOn||!link)return;
       if(busy){await wait(200);continue}
-      try{const q=await query('01'+g[0].toString(16).toUpperCase().padStart(2,'0'));const m=q.good.find(m=>m.d[1]===g[0]);
+      try{const pid=g[0]&255,q=seen[pid]||(seen[pid]=await query('01'+pid.toString(16).toUpperCase().padStart(2,'0'),2000));const m=q.good.find(m=>m.d[1]===pid);
         if(me!==liveOn)return;
-        if(m&&!q.bad){miss=0;const v=g[3](m.d.slice(2));vals[g[0]]=v;$('g'+g[0]).textContent=v.toFixed(g[0]===0x42?1:0).replace('.',',');$('b'+g[0]).style.width=Math.max(0,Math.min(100,v/g[4]*100))+'%'}
+        const v=m&&!q.bad?g[3](m.d.slice(2)):null;
+        if(m&&!q.bad)miss=0;
+        if(v!==null){vals[g[0]]=v;$('g'+g[0]).textContent=v.toFixed(g[0]===0x42?1:0).replace('.',',');$('b'+g[0]).style.width=Math.max(0,Math.min(100,v/g[4]*100))+'%'}
         else $('g'+g[0]).textContent='–'}
       catch(e){if(me!==liveOn||!link)return;$('g'+g[0]).textContent='–';if(++miss>4){stopRec('Savienojums ar mašīnu apstājās.');fail('Mašīna vairs neatbild. Pārbaudi aizdedzi un atver sadaļu Dati vēlreiz.');return}}
     }
