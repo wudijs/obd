@@ -60,7 +60,7 @@ import SwiftUI
         error = nil; logs = []; phase = .working; status = "Savienojos…"
         Task { do { try await begin(DemoLink(), demo: true) } catch { fail(error) } }
     }
-    private func begin(_ link: Link, demo: Bool) async throws {
+    private func begin(_ link: AdapterLink, demo: Bool) async throws {
         let c = Car(elm: Elm(link: link) { [weak self] s in self?.log(s) }, demo: demo)
         car = c
         try await c.start { status = $0 }

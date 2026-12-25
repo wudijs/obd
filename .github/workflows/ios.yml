@@ -13,7 +13,7 @@ jobs:
     defaults:
       run: { working-directory: ios, shell: bash }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Testi
         run: |
           set -o pipefail
@@ -26,7 +26,7 @@ jobs:
           xcodebuild -project AutoKludas.xcodeproj -target AutoKludas -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build > b.log 2>&1 || { tail -30 b.log; grep -E 'error:' b.log | sort -u | head -8 | sed 's/^/::error::/'; exit 1; }
           mkdir -p Payload && cp -R build/Release-iphoneos/AutoKludas.app Payload/ && zip -qry AutoKludas.ipa Payload
           plutil -p Payload/AutoKludas.app/Info.plist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with: { name: AutoKludas-ipa, path: ios/AutoKludas.ipa, if-no-files-found: error }
       - name: Ekrānattēli
         run: |
@@ -44,6 +44,6 @@ jobs:
             done
             xcrun simctl shutdown "$id"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with: { name: ekranatteli, path: ios/shots, if-no-files-found: ignore }

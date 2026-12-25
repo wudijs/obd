@@ -1,7 +1,7 @@
 import Foundation
 
 /// Simulēta mašīna; atbildes sadala pa 20 baitiem kā īsts Bluetooth.
-final class MockLink: Link {
+final class MockLink: AdapterLink {
     var onData: ((String) -> Void)?
     let answer: (String) -> String?
     var sent: [String] = []

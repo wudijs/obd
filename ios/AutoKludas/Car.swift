@@ -3,7 +3,7 @@ import Foundation
 struct Fail: LocalizedError { let text: String; init(_ t: String) { text = t }; var errorDescription: String? { text } }
 
 /// Kanāls līdz adapterim: īsts Bluetooth, demo vai tests.
-protocol Link: AnyObject {
+protocol AdapterLink: AnyObject {
     var onData: ((String) -> Void)? { get set }
     func write(_ s: String)
     func close()
@@ -15,14 +15,14 @@ func pause(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(
 
 /// Sūta ELM327 komandas pa vienai un gaida ">" zīmi.
 @MainActor final class Elm {
-    let link: Link
+    let link: AdapterLink
     var log: (String) -> Void
     private(set) var alive = true
     private var buf = "", token = 0, busy = false
     private var pend: CheckedContinuation<String, Error>?
     private var queue: [CheckedContinuation<Void, Never>] = []
 
-    init(link: Link, log: @escaping (String) -> Void) {
+    init(link: AdapterLink, log: @escaping (String) -> Void) {
         self.link = link; self.log = log
         link.onData = { [weak self] s in MainActor.assumeIsolated { self?.receive(s) } }
     }
@@ -180,7 +180,7 @@ struct Reading {
 }
 
 /// Izdomāta mašīna, lai lietotni var izmēģināt bez adaptera.
-final class DemoLink: Link {
+final class DemoLink: AdapterLink {
     var onData: ((String) -> Void)?
     private var cleared = false, t = 0.0
     func otherWay() -> Bool { false }

@@ -1,7 +1,7 @@
 import CoreBluetooth
 
 /// Bluetooth LE adapteris. Visi atzvani nāk galvenajā rindā.
-final class Bluetooth: NSObject, Link, CBCentralManagerDelegate, CBPeripheralDelegate {
+final class Bluetooth: NSObject, AdapterLink, CBCentralManagerDelegate, CBPeripheralDelegate {
     struct Found: Identifiable { let peripheral: CBPeripheral; let name: String; let likely: Bool; var id: UUID { peripheral.identifier } }
 
     var onData: ((String) -> Void)?
