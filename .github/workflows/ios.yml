@@ -1,0 +1,49 @@
+name: iOS lietotne
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run: { working-directory: ios, shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testi
+        run: |
+          set -o pipefail
+          swiftc -swift-version 5 -parse-as-library -typecheck AutoKludas/{Core,Car,DTCText}.swift 2>&1 | tee t.log || { grep 'error:' t.log | head -8 | sed 's/^/::error::/'; exit 1; }
+          swiftc -swift-version 5 AutoKludas/{Core,Car,DTCText}.swift Tests/main.swift -o /tmp/tests 2>&1 | tee t.log || { grep 'error:' t.log | head -8 | sed 's/^/::error::/'; exit 1; }
+          /tmp/tests
+      - name: Lietotne iPhone un iPad
+        run: |
+          set -o pipefail
+          xcodebuild -project AutoKludas.xcodeproj -target AutoKludas -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build > b.log 2>&1 || { tail -30 b.log; grep -E 'error:' b.log | sort -u | head -8 | sed 's/^/::error::/'; exit 1; }
+          mkdir -p Payload && cp -R build/Release-iphoneos/AutoKludas.app Payload/ && zip -qry AutoKludas.ipa Payload
+          plutil -p Payload/AutoKludas.app/Info.plist
+      - uses: actions/upload-artifact@v4
+        with: { name: AutoKludas-ipa, path: ios/AutoKludas.ipa, if-no-files-found: error }
+      - name: Ekrānattēli
+        run: |
+          set -o pipefail
+          xcodebuild -project AutoKludas.xcodeproj -target AutoKludas -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build > s.log 2>&1 || { grep -E 'error:' s.log | sort -u | head -8 | sed 's/^/::error::/'; exit 1; }
+          mkdir -p shots
+          for kind in iPhone iPad; do
+            id=$(xcrun simctl list devices available | grep "$kind" | head -1 | grep -oE '[0-9A-F-]{36}')
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" >/dev/null
+            xcrun simctl install "$id" build/Debug-iphonesimulator/AutoKludas.app
+            for tab in codes live trips; do
+              xcrun simctl launch --terminate-running-process "$id" lv.wudijs.autokludas -demo $tab
+              sleep 32; xcrun simctl io "$id" screenshot "shots/$kind-$tab.png"
+              xcrun simctl spawn "$id" launchctl list | grep -q autokludas || { echo "::error::Lietotne avarēja: $kind $tab"; exit 1; }
+            done
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ekranatteli, path: ios/shots, if-no-files-found: ignore }

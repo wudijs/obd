@@ -1,0 +1,6 @@
+ios/build/
+ios/Payload/
+ios/*.ipa
+ios/*.log
+ios/shots/
+xcuserdata/
