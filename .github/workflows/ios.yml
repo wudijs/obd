@@ -40,7 +40,19 @@ jobs:
             for tab in codes live trips; do
               xcrun simctl launch --terminate-running-process "$id" lv.wudijs.autokludas -demo $tab
               sleep 32; xcrun simctl io "$id" screenshot "shots/$kind-$tab.png"
-              xcrun simctl spawn "$id" launchctl list | grep -q autokludas || { echo "::error::Lietotne avarēja: $kind $tab"; exit 1; }
+              procs=$(xcrun simctl spawn "$id" launchctl list)
+              if ! grep -q autokludas <<<"$procs"; then
+                sleep 10; f=$(ls -t ~/Library/Logs/DiagnosticReports/AutoKludas* 2>/dev/null | head -1)
+                echo "::error::Lietotne nedarbojas: $kind $tab, atskaite: ${f:-nav}"
+                [ -n "$f" ] && python3 - "$f" <<'PY'
+          import json,sys
+          t=open(sys.argv[1]).read().split('\n',1)[1];j=json.loads(t)
+          print('::error::',j.get('exception'),j.get('termination'),j.get('asi'))
+          th=next((x for x in j['threads'] if x.get('triggered')),j['threads'][0])
+          print('::error::',' | '.join(f"{j['usedImages'][f['imageIndex']].get('name')}:{f.get('symbol')}:{f.get('sourceFile','')}:{f.get('sourceLine','')}" for f in th['frames'][:22]))
+          PY
+                exit 1
+              fi
             done
             xcrun simctl shutdown "$id"
           done
