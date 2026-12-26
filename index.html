@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Auto kļūdu lasītājs</title>
 <style>
-:root{--bg:#fff;--ink:#14171a;--soft:#5b636b;--line:#d9dde1;--field:#f1f3f4;--idle:#2b3238;--bad:#b3202c;--good:#0b6b57;--act:#14171a;--actInk:#fff}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111416;--ink:#f0f2f3;--soft:#a5adb4;--line:#30363b;--field:#1c2124;--idle:#2b3238;--act:#f0f2f3;--actInk:#14171a}}
+:root{--bg:#fff;--ink:#14171a;--soft:#5b636b;--line:#d9dde1;--field:#f1f3f4;--idle:#2b3238;--bad:#b3202c;--good:#0b6b57;--act:#14171a;--actInk:#fff;--ser:#2a78d6}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111416;--ink:#f0f2f3;--soft:#a5adb4;--line:#30363b;--field:#1c2124;--idle:#2b3238;--act:#f0f2f3;--actInk:#14171a;--ser:#3987e5}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 .w{max-width:680px;margin:0 auto;padding:0 18px}
@@ -34,6 +34,14 @@ nav button[aria-selected=true]{border-color:var(--ink)}
 pre{background:var(--field);padding:12px;border-radius:10px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow-y:auto}
 dialog{border:0;border-radius:14px;padding:22px;max-width:420px;width:calc(100% - 36px);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}
 dialog h2{margin-top:0}
+.trip{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;border-width:1px 0 0;border-radius:0;padding:14px 0;font-weight:400}
+.ch{padding:16px 0;border-top:1px solid var(--line)}.ch h3{margin:0;font-size:17px}.ch .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ch .top span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.plot{position:relative;touch-action:pan-y;margin-top:8px;cursor:crosshair}.plot svg{display:block;width:100%;height:110px;overflow:visible}
+.plot path{fill:none;stroke:var(--ser);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.plot .gl{border-top:1px solid var(--line);position:absolute;left:0;right:0}.plot .cur{position:absolute;top:0;bottom:0;width:1px;background:var(--ink)}
+.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:4px}
+#rd{position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:1}
 </style>
 </head>
 <body>
@@ -48,14 +56,14 @@ dialog h2{margin-top:0}
 <div class="row" id="start"><button class="main" id="bc">Savienot ar adapteri</button><button id="bd">Demo bez mašīnas</button><button id="ba">Rādīt visas Bluetooth ierīces</button></div>
 <div id="diag" hidden><h2>Kas notika</h2><p class="small">Nokopē šo un atsūti Claude.</p><pre id="dl"></pre><button id="dc">Kopēt žurnālu</button></div>
 <div id="app" hidden>
-<nav role="tablist"><button role="tab" data-t="codes" aria-selected="true">Kļūdas</button><button role="tab" data-t="live" aria-selected="false">Dati</button><button role="tab" data-t="more" aria-selected="false">Vairāk</button></nav>
+<nav role="tablist"><button role="tab" data-t="codes" aria-selected="true">Kļūdas</button><button role="tab" data-t="live" aria-selected="false">Dati</button><button role="tab" data-t="trips" aria-selected="false">Braucieni</button><button role="tab" data-t="more" aria-selected="false">Vairāk</button></nav>
 <section id="codes">
 <div class="row"><button class="main" id="br">Nolasīt kļūdas</button><button id="bx" disabled>Dzēst kļūdas</button></div>
 <div id="list"></div>
 </section>
 <section id="live" hidden><div class="row"><button class="main" id="rt">Ierakstīt 10 minūtes</button><button id="rb">Ierakstīt bez limita</button></div>
 <p class="small" id="rs" role="status">Sāc ierakstu pirms brauciena un beidz pēc apstāšanās. Braucot telefonu neaiztiec. Ekrānam jāpaliek ieslēgtam un šai lapai atvērtai.</p>
-<div id="gauges"></div><div id="trip"></div></section>
+<div id="gauges"></div></section>
 <section id="more" hidden>
 <h2>Mašīna</h2><p id="car">Nav datu.</p>
 <h2>Iepriekšējie nolasījumi</h2><div id="hist"></div>
@@ -63,6 +71,7 @@ dialog h2{margin-top:0}
 <div class="row"><button id="bl">Kopēt žurnālu</button><button id="bq">Atvienot</button></div><pre id="log"></pre>
 </section>
 </div>
+<section id="trips" hidden></section>
 </main>
 <dialog id="dlg"><h2>Dzēst kļūdas?</h2>
 <p>Motoram jābūt <b>izslēgtam</b>, aizdedzei ieslēgtai.</p>
@@ -134,15 +143,16 @@ const log=s=>{logs.push(new Date().toLocaleTimeString('lv')+' '+s);if(logs.lengt
 const U=x=>'0000'+x+'-0000-1000-8000-00805f9b34fb';
 const SV=[[U('fff0'),U('fff1'),U('fff2')],[U('ffe0'),U('ffe1'),U('ffe1')],[U('18f0'),U('2af0'),U('2af1')],['e7810a71-73ae-499d-8c15-faa9aef0c3f2','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f']];
 const limit=(p,ms,t)=>{let k;return Promise.race([p,new Promise((_,no)=>k=setTimeout(()=>no(Error(t)),ms))]).finally(()=>clearTimeout(k))};
-async function openBle(onData,onGone,any){
-  log('Atveru ierīču izvēli'+(any?' (visas)':''));
-  const dev=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:SV.map(s=>s[0])}:{filters:[{services:[SV[0][0]]},{namePrefix:'OBD'},{namePrefix:'V-LINK'},{namePrefix:'IOS-V'}],optionalServices:SV.map(s=>s[0])});
+async function openBle(onData,onGone,any,known){
+  log(known?'Zināms adapteris: '+known.name:'Atveru ierīču izvēli'+(any?' (visas)':''));
+  const dev=known||await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:SV.map(s=>s[0])}:{filters:[{services:[SV[0][0]]},{namePrefix:'OBD'},{namePrefix:'V-LINK'},{namePrefix:'IOS-V'}],optionalServices:SV.map(s=>s[0])});
   log('Ierīce: '+dev.name);
   dev.addEventListener('gattserverdisconnected',onGone);
-  const close=()=>{dev.removeEventListener('gattserverdisconnected',onGone);try{dev.gatt.disconnect()}catch(e){}};
+  let heard=null;
+  const close=()=>{if(heard)heard();dev.removeEventListener('gattserverdisconnected',onGone);try{dev.gatt.disconnect()}catch(e){}};
   try{
     let srv,nt,wr;
-    for(let i=1;;i++){try{log('Savienojos, mēģinājums '+i);srv=await limit(dev.gatt.connect(),12000,'Adapteris 12 sekundēs neatbildēja uz savienojumu.');break}catch(e){log('✗ '+(e.message||e));if(i>2)throw e;await wait(800)}}
+    for(let i=1;;i++){try{log('Savienojos, mēģinājums '+i);srv=await limit(dev.gatt.connect(),12000,'Adapteris 12 sekundēs neatbildēja uz savienojumu.');break}catch(e){log('✗ '+(e.message||e));if(i>(known?1:2))throw e;await wait(800)}}
     log('Bluetooth savienots');
     for(const [s,n,w] of SV){
       let sv;try{sv=await limit(srv.getPrimaryService(s),8000,'noildze')}catch(e){log('Nav servisa '+s.slice(0,8)+': '+(e.message||e));continue}
@@ -155,12 +165,13 @@ async function openBle(onData,onGone,any){
     if(!nt||!wr)throw Error('Adapterī neatradu vajadzīgos Bluetooth kanālus.');
     log('Klausos '+nt.uuid.slice(0,8)+', rakstu '+wr.uuid.slice(0,8));
     const td=new TextDecoder();
-    nt.addEventListener('characteristicvaluechanged',e=>onData(td.decode(e.target.value)));
+    const hear=e=>onData(td.decode(e.target.value));
+    nt.addEventListener('characteristicvaluechanged',hear);heard=()=>{try{nt.removeEventListener('characteristicvaluechanged',hear)}catch(e){}};
     await limit(nt.startNotifications(),8000,'Neizdevās ieslēgt adaptera atbilžu saņemšanu.');log('Atbilžu saņemšana ieslēgta');
     const p=wr.properties||{},ways=['writeValueWithResponse','writeValueWithoutResponse','writeValue'].filter(k=>wr[k]);
     if(!p.write&&p.writeWithoutResponse)ways.sort((a,b)=>(b==='writeValueWithoutResponse')-(a==='writeValueWithoutResponse'));
     let way=0;
-    return {close,next(){if(way+1>=ways.length)return false;way++;log('Mēģinu citu rakstīšanas veidu: '+ways[way]);return true},
+    return {close,dev,next(){if(way+1>=ways.length)return false;way++;log('Mēģinu citu rakstīšanas veidu: '+ways[way]);return true},
       async write(s){const b=new TextEncoder().encode(s);
         for(let i=0;i<b.length;i+=20)await limit(wr[ways[way]](b.slice(i,i+20)),4000,'Rakstīšana adapterī neizdevās (noildze).')}};
   }catch(e){close();throw e}
@@ -175,7 +186,7 @@ function openDemo(onData){
     return M[c]??'OK'};
   return {close(){},async write(s){const c=s.trim();if(!c)return;setTimeout(()=>onData(ans(c)+'\r\r>'),40)}};
 }
-let link=null,buf='',pend=null,chain=Promise.resolve(),demo=false,busy=false,read=null,vin='',sup=new Set(),liveOn=0;
+let link=null,buf='',pend=null,chain=Promise.resolve(),demo=false,busy=false,read=null,vin='',sup=new Set(),liveOn=0,lastDev=null,up=false,rev=0,clearing=false;
 const onData=s=>{buf+=s.replace(/\0/g,'');if(pend&&buf.includes('>')){const r=buf.slice(0,buf.indexOf('>'));buf='';const p=pend;pend=null;p.ok(r)}};
 function send(cmd,ms=5000){
   const job=chain.then(async()=>{
@@ -203,39 +214,71 @@ function fail(e){const m=e&&e.message||String(e);$('err').textContent=m;$('err')
 const clean=()=>{$('err').hidden=true};
 function setBusy(b,t){busy=b;for(const i of['bc','bd','ba','br'])$(i).disabled=b;$('bx').disabled=b||!read||!read.all.length;if(t)$('cs').textContent=t;else if(link)$('cs').textContent=demo?'DEMO – izdomāti dati':'Savienots ar adapteri'}
 function gone(msg){
+  up=false;rev++;
   stopRec('Savienojums pārtrūka.');
   liveOn++;const l=link;link=null;if(l)l.close();if(pend){const p=pend;pend=null;p.no(Error('Savienojums ir pārtrūcis.'))}
-  read=null;$('list').innerHTML='';$('app').hidden=true;$('start').hidden=false;$('nobt').hidden=!!navigator.bluetooth;setBusy(false,'Nav savienots');$('volt').textContent='';
+  read=null;$('list').innerHTML='';$('app').hidden=true;$('start').hidden=false;$('trips').hidden=false;open_=null;showTrips();$('nobt').hidden=!!navigator.bluetooth;setBusy(false,'Nav savienots');$('volt').textContent='';
   hero('','Nav savienots','Iespraud adapteri, ieslēdz aizdedzi un savienojies.');if(msg)fail(msg);
 }
+/* Pārtrūcis savienojums: atjaunojam ar to pašu adapteri, neko nejautājot. */
+async function dropped(){
+  log('Atvienojās');const dev=link&&link.dev,l=link;
+  if(!up||!dev){gone('Adapteris atvienojās. Savienojies vēlreiz.');diag();return}
+  const me=++rev,wasClear=clearing,had=!!read;up=false;link=null;l.close();
+  if(pend){const p=pend;pend=null;p.no(Error('Savienojums ir pārtrūcis.'))}
+  $('volt').textContent='';if(rec)$('rs').textContent='Savienojums pārtrūka, atjaunoju. Ieraksts turpināsies.';
+  for(let i=1;i<=6;i++){
+    await wait(i===1?800:4000);if(me!==rev)return;
+    setBusy(true,'Savienojums pārtrūka, atjaunoju ('+i+' no 6)…');let n=null;
+    try{
+      n=await openBle(onData,dropped,false,dev);if(me!==rev){n.close();return}
+      link=n;await setup(true);if(me!==rev)return;
+      up=true;setBusy(false);log('Savienojums atjaunots');
+      if(wasClear)fail('Savienojums pārtrūka dzēšanas laikā. Pārbaudi sarakstā, vai kļūdas ir nodzēstas.');
+      if(wasClear||!had){const m=$('err').textContent;await readCodes();if(wasClear)fail(m)}
+      if(link&&(rec||!$('live').hidden))live();
+      return;
+    }catch(e){log('✗ '+(e.message||e));if(me!==rev)return;if(n)n.close();link=null}
+  }
+  gone('Savienojumu neizdevās atjaunot. Savienojies vēlreiz.');diag();
+}
+async function setup(quick){
+  for(;;){let a='';try{a=await send('ATZ',5000)}catch(e){if(!link)throw e;try{a=await send('ATI',3000)}catch(x){if(!link)throw x}}if(a)break;if(!link.next)break;if(!link.next())throw Error('Bluetooth savienojums ir, bet adapteris uz komandām neatbild. Izrauj to uz 10 sekundēm, iespraud atpakaļ un mēģini vēlreiz.')}
+  if(!demo)await wait(500);
+  for(const c of['ATE0','ATL0','ATS0','ATH1','ATSP0'])await send(c);
+  if(!quick)$('cs').textContent='Meklēju mašīnas protokolu…';
+  const q=await query('0100',20000);
+  if(!q.good.length)throw Error('Adapteris strādā, bet mašīna neatbild. Pārbaudi, vai aizdedze ir ieslēgta un adapteris iesprausts līdz galam. ('+(q.raw.replace(/[\r\n]+/g,' ')||'tukša atbilde')+')');
+  if(quick)return;
+  mask(q,0);
+  if(sup.has(0x20)){mask(await query('0120'),0x20);if(sup.has(0x40)){mask(await query('0140'),0x40);if(sup.has(0x60))mask(await query('0160'),0x60)}}
+  scale={};
+  for(const [p,k,f] of [[0x4F,'map',d=>d[3]*10/255],[0x50,'maf',d=>d[0]*10/65535]])if(sup.has(p)){try{const q=await query('01'+p.toString(16).toUpperCase());if(q.good[0]&&!q.bad)scale[k]=f(q.good[0].d.slice(2))||0}catch(e){if(!link)throw e}}
+  log('Mērogi: '+JSON.stringify(scale));
+  let dp='';try{dp=await send('ATDPN')}catch(e){}
+  try{$('volt').textContent=(await send('ATRV')).match(/[\d.]+V/i)?.[0]||''}catch(e){}
+  try{const v=(await query('0902',8000)).good;vin=v.flatMap(m=>m.d.slice(3)).filter(x=>x>32&&x<127).map(x=>String.fromCharCode(x)).join('').slice(-17)}catch(e){if(!link)throw e}
+  $('car').textContent='VIN: '+(vin||'mašīna to nenorādīja')+'. Protokols: '+(dp||'nav zināms')+'.';
+}
 async function connect(isDemo,any){
-  if(busy)return;clean();$('diag').hidden=true;demo=isDemo;logs=[];log('Bluetooth: '+(navigator.bluetooth?'ir':'nav')+', '+location.protocol+', rāmī: '+(self!==top)+', '+navigator.userAgent);vin='';sup=new Set();read=null;setBusy(true,'Savienojos…');
+  if(busy)return;clean();$('diag').hidden=true;demo=isDemo;logs=[];log('Bluetooth: '+(navigator.bluetooth?'ir':'nav')+', '+location.protocol+', rāmī: '+(self!==top)+', '+navigator.userAgent);vin='';sup=new Set();read=null;up=false;setBusy(true,'Savienojos…');
+  const known=!isDemo&&!any&&lastDev;
   try{
-    buf='';link=isDemo?openDemo(onData):await openBle(onData,()=>{log('Atvienojās');gone('Adapteris atvienojās. Savienojies vēlreiz.');diag()},any);
-    for(;;){let a='';try{a=await send('ATZ',5000)}catch(e){if(!link)throw e;try{a=await send('ATI',3000)}catch(x){if(!link)throw x}}if(a)break;if(!link.next)break;if(!link.next())throw Error('Bluetooth savienojums ir, bet adapteris uz komandām neatbild. Izrauj to uz 10 sekundēm, iespraud atpakaļ un mēģini vēlreiz.')}
-    if(!isDemo)await wait(500);
-    for(const c of['ATE0','ATL0','ATS0','ATH1','ATSP0'])await send(c);
-    $('cs').textContent='Meklēju mašīnas protokolu…';
-    const q=await query('0100',20000);
-    if(!q.good.length)throw Error('Adapteris strādā, bet mašīna neatbild. Pārbaudi, vai aizdedze ir ieslēgta un adapteris iesprausts līdz galam. ('+(q.raw.replace(/[\r\n]+/g,' ')||'tukša atbilde')+')');
-    mask(q,0);
-    if(sup.has(0x20)){mask(await query('0120'),0x20);if(sup.has(0x40)){mask(await query('0140'),0x40);if(sup.has(0x60))mask(await query('0160'),0x60)}}
-    scale={};
-    for(const [p,k,f] of [[0x4F,'map',d=>d[3]*10/255],[0x50,'maf',d=>d[0]*10/65535]])if(sup.has(p)){try{const q=await query('01'+p.toString(16).toUpperCase());if(q.good[0]&&!q.bad)scale[k]=f(q.good[0].d.slice(2))||0}catch(e){if(!link)throw e}}
-    log('Mērogi: '+JSON.stringify(scale));
-    let dp='';try{dp=await send('ATDPN')}catch(e){}
-    try{$('volt').textContent=(await send('ATRV')).match(/[\d.]+V/i)?.[0]||''}catch(e){}
-    try{const v=(await query('0902',8000)).good;vin=v.flatMap(m=>m.d.slice(3)).filter(x=>x>32&&x<127).map(x=>String.fromCharCode(x)).join('').slice(-17)}catch(e){if(!link)throw e}
-    $('car').textContent='VIN: '+(vin||'mašīna to nenorādīja')+'. Protokols: '+(dp||'nav zināms')+'.';
-    $('start').hidden=$('nobt').hidden=true;$('app').hidden=false;tab('codes');setBusy(false);
+    buf='';link=isDemo?openDemo(onData):await openBle(onData,dropped,any,known);
+    await setup();
+    if(link.dev){lastDev=link.dev;try{localStorage.setItem('obd-d',lastDev.id)}catch(e){}}
+    $('start').hidden=$('nobt').hidden=true;$('app').hidden=false;tab('codes');up=true;setBusy(false);
     hero('','Savienots','Tagad vari nolasīt kļūdas.');
     await readCodes();
   }catch(e){
     log('✗ '+(e.name||'')+' '+(e.message||e));
-    if(e.name==='NotFoundError'||/cancel/i.test(e.message||''))gone('Ierīce netika izvēlēta. Ja OBDII sarakstā nebija, aizver LightBlue un spied "Rādīt visas Bluetooth ierīces".');else gone(e.message||String(e));
+    if(known&&!link){lastDev=null;gone('Zināmais adapteris neatbildēja. Spied "Savienot ar adapteri" vēlreiz un izvēlies to sarakstā.')}
+    else if(e.name==='NotFoundError'||/cancel/i.test(e.message||''))gone('Ierīce netika izvēlēta. Ja OBDII sarakstā nebija, aizver LightBlue un spied "Rādīt visas Bluetooth ierīces".');else gone(e.message||String(e));
     diag();
   }
 }
+/* Ja pārlūks atceras atļautās ierīces, nākamreiz izvēles logs nav vajadzīgs. */
+(async()=>{try{if(!navigator.bluetooth||!navigator.bluetooth.getDevices)return;const id=localStorage.getItem('obd-d');if(id)lastDev=(await navigator.bluetooth.getDevices()).find(d=>d.id===id)||null}catch(e){}})();
 function mask(q,base){for(const m of q.good){for(let i=0;i<32;i++)if(m.d[2+(i>>3)]>>(7-i%8)&1)sup.add(base+i+1)}}
 const diag=()=>{$('dl').textContent=logs.join('\n');$('diag').hidden=false};
 async function readCodes(){
@@ -271,7 +314,7 @@ async function copy(b,s){const t=b.textContent;try{await navigator.clipboard.wri
 const hist=()=>{try{const h=JSON.parse(localStorage.getItem('obd-h'));return Array.isArray(h)?h:[]}catch(e){return[]}};
 function save(){if(demo||!read.st.ok)return;try{localStorage.setItem('obd-h',JSON.stringify([{t:+read.at,c:read.all},...hist()].slice(0,30)))}catch(e){}}
 async function clearCodes(){
-  $('dlg').close();if(busy||!link)return;clean();setBusy(true,'Pārbaudu motoru…');let ok=false;
+  $('dlg').close();if(busy||!link)return;clean();setBusy(true,'Pārbaudu motoru…');let ok=false;clearing=true;
   try{
     if(!demo){const q=await query('010C');const m=q.good[0];if(!m||q.bad)throw Error('Nevarēju pārliecināties, ka motors ir izslēgts. Kļūdas netika dzēstas.');if((m.d[2]*256+m.d[3])/4>0)throw Error('Motors darbojas. Izslēdz to, atstāj ieslēgtu aizdedzi un mēģini vēlreiz.')}
     $('cs').textContent='Dzēšu kļūdas…';
@@ -279,15 +322,22 @@ async function clearCodes(){
     if(!ok)throw Error('Mašīna dzēšanu neapstiprināja. Nolasi kļūdas vēlreiz, lai redzētu, kas palicis.');
     await wait(demo?100:1500);
   }catch(e){if(link)fail(e)}
-  finally{if(link)setBusy(false)}
+  finally{clearing=false;if(link)setBusy(false)}
   if(ok&&link)await readCodes();
 }
 let scale={};
 const G=[[0x0C,'Apgriezieni','apgr./min',d=>(d[0]*256+d[1])/4,7000],[0x0D,'Ātrums','km/h',d=>d[0],200],[0x05,'Dzesēšanas šķidrums','°C',d=>d[0]-40,130],[0x04,'Motora slodze','%',d=>d[0]/2.55,100],[0x0F,'Ieplūdes gaiss','°C',d=>d[0]-40,80],[0x11,'Drosele','%',d=>d[0]/2.55,100],[0x2F,'Degvielas līmenis','%',d=>d[0]/2.55,100],[0x0B,'Spiediens ieplūdē','kPa',d=>d[0]*(scale.map||1),255],[0x10,'Gaisa plūsma','g/s',d=>(d[0]*256+d[1])*(scale.maf||.01),200],[0x2C,'EGR pieprasītais','%',d=>d[0]/2.55,100],[0x2D,'EGR novirze','%',d=>(d[0]-128)/1.28,100],[0x169,'EGR A pieprasītais','%',d=>d[0]&1?d[1]/2.55:null,100],[0x269,'EGR A faktiskais','%',d=>d[0]&2?d[2]/2.55:null,100],[0x369,'EGR A novirze','%',d=>d[0]&4?(d[3]-128)/1.28:null,100],[0x42,'Spriegums','V',d=>(d[0]*256+d[1])/1000,16]];
 let rec=null,lock=null;
-const loadTrip=()=>{try{const t=JSON.parse(localStorage.getItem('obd-r'));return t&&Array.isArray(t.rows)&&t.rows.length?t:null}catch(e){return null}};
-let trip=loadTrip();
-const keep=t=>{if(t.demo)return true;try{localStorage.setItem('obd-r',JSON.stringify(t));return true}catch(e){return false}};
+const good=t=>t&&Array.isArray(t.rows)&&t.rows.length&&Array.isArray(t.ids);
+const keep=t=>{if(t.demo)return true;try{localStorage.setItem('obd-t-'+t.t0,JSON.stringify(t));return true}catch(e){return false}};
+/* Vecā versija glabāja vienu braucienu; pārceļam to vēsturē. */
+try{const t=JSON.parse(localStorage.getItem('obd-r'));if(good(t)&&keep(t))localStorage.removeItem('obd-r')}catch(e){}
+let extra=[],open_=null; // extra: demo un nesaglabātie braucieni, tikai šajā reizē
+function trips(){
+  const a=[...extra];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('obd-t-')){try{const t=JSON.parse(localStorage.getItem(k));if(good(t)&&!(rec&&rec.t0===t.t0)&&!a.some(x=>x.t0===t.t0))a.push(t)}catch(e){}}}}catch(e){}
+  return a.sort((x,y)=>y.t0-x.t0);
+}
 const mmss=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
 async function awake(on){
   if(!on){try{lock&&lock.release()}catch(e){}lock=null;return}
@@ -297,20 +347,47 @@ document.addEventListener('visibilitychange',()=>{if(rec&&!document.hidden)awake
 function startRec(max){
   if(!link||rec)return;clean();
   rec={t0:Date.now(),demo,ids:G.filter(g=>sup.has(g[0]&255)).map(g=>g[0]),rows:[]};rec.saved=Date.now();rec.max=max||0;$('rt').hidden=true;
-  $('rb').textContent='Beigt ierakstu';$('rs').textContent='Ieraksts sākts…';$('trip').innerHTML='';awake(true);
+  $('rb').textContent='Beigt ierakstu';$('rs').textContent='Ieraksts sākts…';awake(true);
 }
 function stopRec(why){
   if(!rec)return;const t=rec;rec=null;awake(false);$('rt').hidden=false;$('rb').textContent='Ierakstīt bez limita';
-  if(t.rows.length){trip=t;const ok=keep(t);$('rs').textContent=(why?why+' ':'')+(ok?'Ieraksts saglabāts.':'Ierakstu nevarēja saglabāt telefonā. Nokopē to, pirms aizver lapu.')}
+  if(t.rows.length){const ok=keep(t);if(!ok||t.demo)extra.push(t);$('rs').textContent=(why?why+' ':'')+(ok?'Ieraksts ir sadaļā Braucieni.':'Telefonā vairs nav vietas. Nokopē šo braucienu sadaļā Braucieni, pirms aizver lapu, un izdzēs vecos.')}
   else $('rs').textContent=(why?why+' ':'')+'Ierakstā nav datu.';
-  showTrip();
+  if(!$('trips').hidden)showTrips();
 }
-const stats=t=>t.ids.map((id,i)=>{const g=G.find(g=>g[0]===id),v=t.rows.map(r=>r[i+1]).filter(x=>x!==null);return g&&v.length?[g[1],g[2],Math.min(...v),v.reduce((a,b)=>a+b,0)/v.length,Math.max(...v)]:null}).filter(Boolean);
+const stats=t=>t.ids.map((id,i)=>{const g=G.find(g=>g[0]===id),v=t.rows.map(r=>r[i+1]).filter(x=>x!==null);return g&&v.length?[g[1],g[2],Math.min(...v),v.reduce((a,b)=>a+b,0)/v.length,Math.max(...v),i+1]:null}).filter(Boolean);
 const n1=x=>(Math.round(x*10)/10).toString().replace('.',',');
-function showTrip(){
-  const t=trip;if(rec||!t){$('trip').innerHTML='';return}
-  $('trip').innerHTML=`<h2>Pēdējais brauciens${t.demo?' (demo)':''}</h2><p class="small">${esc(new Date(t.t0).toLocaleString('lv'))}, ilgums ${mmss(t.rows[t.rows.length-1][0])}. Jauns ieraksts šo aizstās.</p>`+stats(t).map(x=>`<div class="code"><strong>${x[0]}</strong><p>${n1(x[2])} līdz ${n1(x[4])} ${x[1]}, vidēji ${n1(x[3])}</p></div>`).join('')+'<div class="row"><button id="tc">Kopēt braucienu</button></div>';
-  $('tc').onclick=()=>copy($('tc'),tripText(t));
+const len=t=>t.rows[t.rows.length-1][0],when=t=>new Date(t.t0).toLocaleString('lv',{dateStyle:'medium',timeStyle:'short'});
+function showTrips(){
+  const box=$('trips');
+  if(open_){showTrip(open_);return}
+  const a=trips();
+  box.innerHTML=a.length?'<h2>Braucieni</h2>'+a.map((t,i)=>`<button class="trip" data-i="${i}"><span>${esc(when(t))}${t.demo?' (demo)':''}</span><span class="small">${mmss(len(t))}</span></button>`).join(''):$('app').hidden?'':'<h2>Braucieni</h2><p>Vēl nav ierakstu. Tos sāk sadaļā Dati.</p>';
+  for(const b of box.querySelectorAll('.trip'))b.onclick=()=>{open_=a[+b.dataset.i];showTrips();box.scrollIntoView()};
+}
+/* Līnija no ne vairāk kā ~400 punktiem; katrā posmā saglabā zemāko un augstāko vērtību. */
+function path(t,c,lo,hi){
+  const T=len(t)||1,k=Math.max(1,Math.ceil(t.rows.length/200));let d='',pen=false,last=null;
+  for(let i=0;i<t.rows.length;i+=k){
+    let p=t.rows.slice(i,i+k).filter(r=>r[c]!==null);if(!p.length){if(k>1)pen=false;continue}
+    if(k>2){const a=p.reduce((x,y)=>y[c]<x[c]?y:x),b=p.reduce((x,y)=>y[c]>x[c]?y:x);p=a===b?[a]:a[0]<b[0]?[a,b]:[b,a]}
+    for(const r of p){if(last!==null&&r[0]-last>15+4*k)pen=false;d+=(pen?'L':'M')+(r[0]/T*1000).toFixed(1)+' '+(100-(r[c]-lo)/((hi-lo)||1)*100).toFixed(1)+(pen?'':'h0');pen=true;last=r[0]}
+  }
+  return d;
+}
+function showTrip(t){
+  const box=$('trips'),st=stats(t),T=len(t);
+  box.innerHTML=`<div class="row"><button id="tk">Visi braucieni</button><button id="tc" class="main">Kopēt braucienu</button></div><h2>${esc(when(t))}${t.demo?' (demo)':''}</h2><p class="small">Ilgums ${mmss(T)}, mērījumi: ${t.rows.length}. Pavelc ar pirkstu pa grafiku, lai redzētu vērtības tajā brīdī.</p><div id="rd" hidden></div>`
+    +st.map(x=>`<div class="ch"><div class="top"><h3>${x[0]}</h3><span data-c="${x[5]}"></span></div><p class="small" style="margin:0">Vidēji ${n1(x[3])} ${x[1]}</p><div class="plot"><div class="gl" style="top:0"></div><div class="gl" style="bottom:0"></div><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${x[0]}: no ${n1(x[2])} līdz ${n1(x[4])} ${x[1]}, vidēji ${n1(x[3])}"><path d="${path(t,x[5],x[2],x[4])}"/></svg><div class="cur" hidden></div></div><div class="ax"><span>zemākais ${n1(x[2])}</span><span>augstākais ${n1(x[4])} ${x[1]}</span></div></div>`).join('')
+    +'<div class="row"><button id="tx">Dzēst šo braucienu</button></div>';
+  $('tk').onclick=()=>{open_=null;showTrips()};$('tc').onclick=()=>copy($('tc'),tripText(t));
+  let sure=false;$('tx').onclick=()=>{if(!sure){sure=true;$('tx').textContent='Tiešām dzēst? To nevar atsaukt';return}extra=extra.filter(x=>x!==t);try{localStorage.removeItem('obd-t-'+t.t0)}catch(e){}open_=null;showTrips()};
+  const at=e=>{const b=e.currentTarget.getBoundingClientRect(),want=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width))*T;
+    const r=t.rows.reduce((a,x)=>Math.abs(x[0]-want)<Math.abs(a[0]-want)?x:a);
+    $('rd').hidden=false;$('rd').textContent='Laiks '+mmss(r[0]);
+    for(const c of box.querySelectorAll('.cur')){c.hidden=false;c.style.left=r[0]/(T||1)*100+'%'}
+    for(const s of box.querySelectorAll('[data-c]')){const v=r[+s.dataset.c],x=st.find(x=>x[5]===+s.dataset.c);s.textContent=v===null?'nav datu':n1(v)+' '+x[1]}};
+  for(const p of box.querySelectorAll('.plot')){p.onpointerdown=at;p.onpointermove=at}
 }
 function tripText(t){
   const k=Math.ceil(t.rows.length/300),rows=t.rows.filter((_,i)=>i%k===0),name=id=>{const g=G.find(g=>g[0]===id);return g?g[1]+' '+g[2]:id};
@@ -346,11 +423,13 @@ async function live(){
 }
 function tab(t){
   if(!rec)liveOn++;for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.t===t);
-  for(const s of['codes','live','more'])$(s).hidden=s!==t;
-  if(t==='live'){if(!rec){live();showTrip()}}
+  for(const s of['codes','live','trips','more'])$(s).hidden=s!==t;
+  if(t==='live'){if(!rec&&link)live()}
+  if(t==='trips'){open_=null;showTrips()}
   if(t==='more'){$('log').textContent=logs.join('\n');$('hist').innerHTML=hist().map(h=>`<p>${esc(new Date(h.t).toLocaleString('lv'))}: <b>${esc((h.c||[]).join(', ')||'nav kodu')}</b></p>`).join('')||'<p>Vēl nav nolasījumu.</p>'}
 }
 if(!navigator.bluetooth){$('nobt').hidden=false;$('ba').hidden=true}
+$('trips').hidden=false;showTrips();
 $('ba').onclick=()=>connect(false,true);$('dc').onclick=()=>copy($('dc'),logs.join('\n'));
 $('bc').onclick=()=>navigator.bluetooth?connect(false):fail('Šeit Bluetooth nav pieejams. Atver šo adresi pārlūkā Bluefy.');
 $('bd').onclick=()=>connect(true);$('br').onclick=readCodes;$('bx').onclick=()=>$('dlg').showModal();
